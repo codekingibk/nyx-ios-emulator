@@ -1,0 +1,10 @@
+{
+  "name": "NyxOS Virtual iPhone",
+  "short_name": "NyxOS",
+  "description": "A private, browser-based virtual iPhone with a real OS runtime and persistent storage.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08080c",
+  "theme_color": "#08080c",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

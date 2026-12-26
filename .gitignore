@@ -12,3 +12,4 @@ playwright-report/
 test-results/
 server/data/
 dist-test/
+*.tsbuildinfo

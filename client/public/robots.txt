@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /$
+Disallow: /api/
+Disallow: /privacy
+
+Sitemap: https://nyx-ios-emulator.vercel.app/sitemap.xml

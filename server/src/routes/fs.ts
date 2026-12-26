@@ -53,7 +53,7 @@ export function fsRouter(deps: Deps): Router {
       await assertOwned(id, req.auth!.userId);
       const since = Math.max(0, Number(req.query.since || 0) || 0);
       const rows = await db.query<Record<string, unknown>>(
-        `SELECT path, type, mime, encoding, size, updated_at, deleted FROM fs_files
+        `SELECT path, type, mime, encoding, content, size, updated_at, deleted FROM fs_files
          WHERE device_id = $1 AND updated_at > $2 ORDER BY updated_at ASC LIMIT 5000`,
         [id, since],
       );
@@ -71,6 +71,7 @@ export function fsRouter(deps: Deps): Router {
           type: r.type,
           mime: r.mime,
           encoding: r.encoding,
+          content: r.deleted ? null : r.content,
           size: r.size,
           updatedAt: Number(r.updated_at),
           deleted: r.deleted,
