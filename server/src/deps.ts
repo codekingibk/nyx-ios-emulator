@@ -2,6 +2,7 @@ import type { Config } from './config.js';
 import type { Db } from './db.js';
 import type { JobRunner } from './jobs.js';
 import { RateLimiter } from './ratelimit.js';
+import type { SnapshotManager } from './snapshot.js';
 
 export interface Limiters {
   auth: RateLimiter;
@@ -16,6 +17,7 @@ export interface Deps {
   cfg: Config;
   jobs: JobRunner;
   limiters: Limiters;
+  snapshots: SnapshotManager;
 }
 
 export function createLimiters(): Limiters {

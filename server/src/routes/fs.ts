@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Deps } from '../deps.js';
 import { HttpError, asyncRoute, parseWith } from '../http.js';
 
-export const FS_QUOTA_BYTES = 40 * 1024 * 1024;
+export const FS_QUOTA_BYTES = 12 * 1024 * 1024;
 const MAX_FILE_BYTES = 2_000_000;
 
 const upsertSchema = z.object({

@@ -1,13 +1,14 @@
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { verifyProxyToken } from './auth.js';
+import { requireAuth, verifyProxyToken } from './auth.js';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 import { createLimiters, type Limiters } from './deps.js';
 import { HttpError, asyncRoute, clientIp, log } from './http.js';
 import { handleProxy } from './proxy.js';
 import { RateLimiter, rateLimit } from './ratelimit.js';
+import { SnapshotManager } from './snapshot.js';
 import { appsRouter } from './routes/apps.js';
 import { authRouter } from './routes/auth.js';
 import { devicesRouter } from './routes/devices.js';
@@ -19,11 +20,14 @@ export interface AppDeps {
   cfg: Config;
   jobs: JobRunner;
   limiters?: Limiters;
+  snapshots?: SnapshotManager;
 }
 
 export function createApp(deps: AppDeps): Express {
   const { db, cfg, jobs } = deps;
   const limiters = deps.limiters || createLimiters();
+  const snapshots = deps.snapshots || new SnapshotManager(db, cfg.sessionSecret, null);
+  const fullDeps = { db, cfg, jobs, limiters, snapshots };
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -70,11 +74,14 @@ export function createApp(deps: AppDeps): Express {
   });
 
   app.get('/api/health', (_req, res) => {
+    const snap = snapshots.getStatus();
     res.json({
       ok: true,
       service: 'nyxos-api',
       version: '1.0.0',
       db: db.kind,
+      persistence: db.kind === 'pg' ? 'managed-postgres' : snap.enabled ? 'pglite+encrypted-snapshot' : 'pglite-local',
+      snapshot: { lastSnapshotAt: snap.lastSnapshotAt, lastError: snap.lastError, restoredAt: snap.restoredAt },
       time: new Date().toISOString(),
       uptimeSeconds: Math.round(process.uptime()),
     });
@@ -90,11 +97,49 @@ export function createApp(deps: AppDeps): Express {
   );
 
   const apiLimit = rateLimit(limiters.api, clientIp);
-  app.use('/api/auth', apiLimit, authRouter({ db, cfg, jobs, limiters }));
+  app.use('/api/auth', apiLimit, authRouter(fullDeps));
   // devices/apps/services routers apply requireAuth() themselves (fs is nested inside devices).
-  app.use('/api/devices', apiLimit, devicesRouter({ db, cfg, jobs, limiters }));
-  app.use('/api/apps', apiLimit, appsRouter({ db, cfg, jobs, limiters }));
-  app.use('/api', apiLimit, servicesRouter({ db, cfg, jobs, limiters }));
+  app.use('/api/devices', apiLimit, devicesRouter(fullDeps));
+  app.use('/api/apps', apiLimit, appsRouter(fullDeps));
+  app.use('/api', apiLimit, servicesRouter(fullDeps));
+
+  // System introspection + manual durable snapshot for the owner.
+  app.get(
+    '/api/system/status',
+    apiLimit,
+    requireAuth(db),
+    asyncRoute(async (_req, res) => {
+      const jobsByStatus = await db.query<{ status: string; n: string }>('SELECT status, COUNT(*)::text AS n FROM jobs GROUP BY status');
+      const counts = await db.query<{ devices: string; apps: string; installations: string }>(
+        `SELECT (SELECT COUNT(*)::text FROM devices) AS devices,
+                (SELECT COUNT(*)::text FROM apps) AS apps,
+                (SELECT COUNT(*)::text FROM installations) AS installations`,
+      );
+      res.json({
+        db: db.kind,
+        persistence: db.kind === 'pg' ? 'managed-postgres' : snapshots.getStatus().enabled ? 'pglite+encrypted-snapshot' : 'pglite-local',
+        snapshot: snapshots.getStatus(),
+        jobs: Object.fromEntries(jobsByStatus.rows.map((r) => [r.status, Number(r.n)])),
+        counts: {
+          devices: Number(counts.rows[0]?.devices || 0),
+          apps: Number(counts.rows[0]?.apps || 0),
+          installations: Number(counts.rows[0]?.installations || 0),
+        },
+        serverTime: new Date().toISOString(),
+        uptimeSeconds: Math.round(process.uptime()),
+      });
+    }),
+  );
+
+  app.post(
+    '/api/system/snapshot',
+    apiLimit,
+    requireAuth(db),
+    asyncRoute(async (_req, res) => {
+      const pop = await snapshots.flush('manual');
+      res.json({ ok: !pop.lastError, snapshot: pop });
+    }),
+  );
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: { code: 'not_found', message: 'Unknown API endpoint' } });

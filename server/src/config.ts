@@ -18,6 +18,9 @@ export interface Config {
   serveClient: string | null;
   proxyTimeoutMs: number;
   seedPackages: boolean;
+  stateRepo: string | null;
+  stateToken: string | null;
+  snapshotMinIntervalMs: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -57,5 +60,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     serveClient: env.SERVE_CLIENT || null,
     proxyTimeoutMs: Number(env.PROXY_TIMEOUT_MS || 9000),
     seedPackages: env.SEED_PACKAGES !== '0',
+    stateRepo: env.STATE_REPO?.trim() || null,
+    stateToken: env.STATE_GITHUB_TOKEN?.trim() || null,
+    snapshotMinIntervalMs: Number(env.SNAPSHOT_MIN_INTERVAL_MS || 8000),
   };
 }
