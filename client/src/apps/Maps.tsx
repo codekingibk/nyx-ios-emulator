@@ -272,7 +272,7 @@ export default function Maps() {
               </div>
             )}
             {searchError && <div className="maps-result-note maps-result-error">{searchError}</div>}
-            {!searching && !searchError && results.length === 0 && <div className="maps-result-note">No places found</div>}
+            {!searching && !searchError && results.length === 0 && <div className="maps-result-note">No places found — search by city or place name</div>}
             {!searching &&
               results.map((r) => (
                 <button key={`${r.latitude}-${r.longitude}-${r.name}`} type="button" className="maps-result" onClick={() => chooseResult(r)}>

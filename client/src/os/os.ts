@@ -442,8 +442,25 @@ export async function publishPackageBytes(bytes: Uint8Array): Promise<{ id: stri
 
 export async function loadPackageHtml(appId: string): Promise<{ html: string; manifest: PackageMeta } | null> {
   const meta = useOS.getState().customApps[appId];
-  const stored = await getPackage(appId);
-  if (!meta || !stored) return null;
+  if (!meta) return null;
+  let stored = await getPackage(appId);
+  if (!stored && meta.source === 'store') {
+    // A fresh browser restores the installed-app list from the synced device state, but the package
+    // bytes live in IndexedDB. Re-download them from the catalog and re-cache when the version and
+    // checksum still match what was installed.
+    try {
+      const { bytes } = await api.packageBytes(appId);
+      const parsed = await parseNyxPackage(bytes);
+      if (parsed.manifest.version === meta.version && parsed.sha256 === meta.sha256) {
+        const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+        await putPackage({ appId, version: meta.version, sha256: parsed.sha256, bytes: buffer, installedAt: meta.installedAt });
+        stored = await getPackage(appId);
+      }
+    } catch {
+      /* offline or package no longer in catalog — caller shows the recovery screen */
+    }
+  }
+  if (!stored) return null;
   const files = unzipSync(new Uint8Array(stored.bytes));
   const index = files['index.html'];
   if (!index) return null;

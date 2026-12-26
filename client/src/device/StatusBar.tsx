@@ -93,6 +93,9 @@ export function StatusBar() {
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== undefined && e.button !== 0) return;
+    // Read the bar's box now: React nulls out `e.currentTarget` once this handler returns,
+    // and the gesture is resolved later from the window-level pointerup listener.
+    const bar = e.currentTarget.getBoundingClientRect();
     start.current = { x: e.clientX, y: e.clientY };
     const up = (ev: PointerEvent) => {
       window.removeEventListener('pointerup', up);
@@ -104,7 +107,7 @@ export function StatusBar() {
       const dx = ev.clientX - s.x;
       const dy = ev.clientY - s.y;
       if (dy > 24 && Math.abs(dx) < 90) {
-        if (s.x - e.currentTarget.getBoundingClientRect().left > m.width * 0.55) {
+        if (s.x - bar.left > bar.width * 0.55) {
           useOS.setState({ controlCentreOpen: true, notificationCentreOpen: false, spotlightOpen: false, switcherOpen: false, sheet: null });
         } else {
           useOS.setState({ notificationCentreOpen: true, controlCentreOpen: false, spotlightOpen: false, switcherOpen: false, sheet: null });

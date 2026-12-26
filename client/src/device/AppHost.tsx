@@ -90,12 +90,22 @@ function PackageApp({ appId }: { appId: string }) {
           <Icon name="warning" size={34} />
         </div>
         <div className="app-crash-title">Can’t open {manifest.name}</div>
-        <div className="app-crash-text">{state.status === 'missing' ? 'The package bundle is missing from local storage. Reinstall it from the App Store.' : state.error || 'The package could not be loaded.'}</div>
+        <div className="app-crash-text">
+          {state.status === 'missing'
+            ? manifest.source === 'sideload'
+              ? 'Sideloaded packages stay on the browser that installed them. Open Settings › Developer on this browser and sideload the .nyxapp file again.'
+              : 'The package bundle is not cached in this browser and could not be restored from the App Store catalog. Reinstall or update it from the App Store.'
+            : state.error || 'The package could not be loaded.'}
+        </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <PillButton tone="gray" onClick={goHome}>
             Close
           </PillButton>
-          <PillButton onClick={() => useOS.getState().openApp('appstore')}>App Store</PillButton>
+          {manifest.source !== 'sideload' ? (
+            <PillButton onClick={() => useOS.getState().openApp('appstore')}>App Store</PillButton>
+          ) : (
+            <PillButton onClick={() => useOS.getState().openApp('settings')}>Settings</PillButton>
+          )}
         </div>
       </div>
     );
