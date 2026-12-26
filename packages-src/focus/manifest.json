@@ -1,0 +1,16 @@
+{
+  "id": "com.nyx.focus",
+  "name": "Focus Timer",
+  "version": "1.1.0",
+  "build": "7",
+  "developer": "Nyx Labs",
+  "category": "Productivity",
+  "tagline": "A minimal Pomodoro timer that notifies you when it's time to rest",
+  "description": "Stay on task with a 25-minute focus session followed by a 5-minute break. The timer keeps accurate time even when the app is in the background, posts a notification through the OS notification service when a session ends, and stores today's completed sessions in its private container.",
+  "accent": "#ff9f0a",
+  "permissions": ["notifications"],
+  "icon": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#ffb340'/><stop offset='1' stop-color='#ff6b00'/></linearGradient></defs><rect width='100' height='100' rx='24' fill='url(#g)'/><circle cx='50' cy='54' r='24' fill='none' stroke='#fff' stroke-width='7'/><path d='M50 42v14l9 6' fill='none' stroke='#fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/><path d='M40 22h20' stroke='#fff' stroke-width='7' stroke-linecap='round'/></svg>",
+  "screenshots": [
+    "<div style='background:linear-gradient(160deg,#2b1a06,#120c05);height:100%;display:flex;align-items:center;justify-content:center;color:#fff;font:700 34px system-ui'><div style='width:190px;height:190px;border-radius:50%;border:10px solid #ff9f0a;display:flex;align-items:center;justify-content:center'>24:18</div></div>"
+  ]
+}

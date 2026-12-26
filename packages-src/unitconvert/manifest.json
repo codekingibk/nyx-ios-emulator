@@ -1,0 +1,16 @@
+{
+  "id": "com.nyx.unitconvert",
+  "name": "Unit Converter",
+  "version": "2.0.1",
+  "build": "21",
+  "developer": "Nyx Labs",
+  "category": "Utilities",
+  "tagline": "Convert length, mass, temperature, data and speed",
+  "description": "A clean five-category unit converter with 40+ units. Type a value and the result updates instantly; swap units with one tap. Remembers your last category and unit pair between launches using its private app container.",
+  "accent": "#0a84ff",
+  "permissions": [],
+  "icon": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#409cff'/><stop offset='1' stop-color='#0a56c2'/></linearGradient></defs><rect width='100' height='100' rx='24' fill='url(#g)'/><path d='M22 62h56M22 62l12-12M22 62l12 12M78 38H22M78 38l-12-12M78 38L66 50' fill='none' stroke='#fff' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/></svg>",
+  "screenshots": [
+    "<div style='background:linear-gradient(160deg,#0b1a33,#0a0f1c);height:100%;padding:22px;color:#fff;font:600 13px system-ui'><div style='opacity:.7;font-weight:500'>Length</div><div style='margin-top:12px;background:#ffffff14;border-radius:14px;padding:14px;font-size:24px'>12.5 km</div><div style='text-align:center;margin:8px 0;opacity:.6'>↓</div><div style='background:#0a84ff33;border-radius:14px;padding:14px;font-size:24px;color:#7cc0ff'>7.77 mi</div></div>"
+  ]
+}

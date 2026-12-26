@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Tic-Tac-Toe</title>
+<style>
+  :root { --bg:#f2f2f7; --card:#fff; --fg:#1c1c1e; --muted:#8e8e93; --line:rgba(60,60,67,.12); --x:#5e5ce6; --o:#ff9f0a; --win:rgba(48,209,88,.22); --chip:rgba(60,60,67,.08); }
+  [data-theme="dark"] { --bg:#0d0c17; --card:#1b1a2b; --fg:#f5f5f7; --muted:#9896ad; --line:rgba(255,255,255,.08); --x:#8a88ff; --o:#ffb340; --win:rgba(48,209,88,.22); --chip:rgba(255,255,255,.08); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; min-height:100%; background:var(--bg); color:var(--fg); font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  body { padding:18px 16px 28px; display:flex; flex-direction:column; align-items:center; }
+  header { width:100%; display:flex; align-items:flex-end; justify-content:space-between; }
+  h1 { margin:0; font-size:30px; letter-spacing:-.03em; }
+  .level { border:0; background:var(--chip); color:var(--fg); border-radius:16px; padding:8px 12px; font:600 12px inherit; cursor:pointer; }
+  .status { margin:16px 0 14px; font-weight:600; color:var(--muted); min-height:22px; font-size:15px; }
+  .board { width:min(86vw, 330px); display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .cell { aspect-ratio:1; border:0; border-radius:22px; background:var(--card); box-shadow:0 1px 0 var(--line), 0 8px 20px rgba(0,0,0,.05); font:800 54px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:transform .12s, background .2s; color:var(--fg); padding:0; }
+  .cell:active { transform:scale(.95); }
+  .cell.x { color:var(--x); }
+  .cell.o { color:var(--o); }
+  .cell.win { background:var(--win); }
+  .cell:disabled { cursor:default; }
+  .score { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; width:min(86vw, 330px); margin-top:16px; }
+  .score div { background:var(--card); border-radius:16px; padding:10px 8px; text-align:center; box-shadow:0 1px 0 var(--line); }
+  .score b { display:block; font-size:22px; }
+  .score span { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; font-weight:600; }
+  .reset { margin-top:16px; height:46px; padding:0 26px; border-radius:23px; border:0; background:var(--x); color:#fff; font:700 15px inherit; cursor:pointer; box-shadow:0 8px 20px rgba(94,92,230,.3); }
+  .reset:active { transform:scale(.96); }
+</style>
+</head>
+<body>
+<header><h1>Tic-Tac-Toe</h1><button class="level" id="level">CPU: Hard</button></header>
+<div class="status" id="status">Your turn — you are X</div>
+<div class="board" id="board"></div>
+<div class="score"><div><b id="sx">0</b><span>You</span></div><div><b id="sd">0</b><span>Draws</span></div><div><b id="so">0</b><span>CPU</span></div></div>
+<button class="reset" id="reset">New game</button>
+<script>
+(function(){
+  var board = Array(9).fill('');
+  var over = false, hard = true, wins = [0,0,0];
+  var boardEl = document.getElementById('board'), statusEl = document.getElementById('status'), levelBtn = document.getElementById('level');
+  var LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  function winner(b){
+    for(var i=0;i<LINES.length;i++){ var l = LINES[i]; if(b[l[0]] && b[l[0]] === b[l[1]] && b[l[1]] === b[l[2]]) return { p:b[l[0]], line:l }; }
+    return b.every(function(c){ return c; }) ? { p:'draw', line:[] } : null;
+  }
+  function render(winLine){
+    boardEl.innerHTML = '';
+    board.forEach(function(v, i){
+      var b = document.createElement('button');
+      b.className = 'cell' + (v ? ' ' + v.toLowerCase() : '') + (winLine && winLine.indexOf(i) >= 0 ? ' win' : '');
+      b.textContent = v;
+      b.disabled = !!v || over;
+      b.setAttribute('aria-label', 'Cell ' + (i+1) + (v ? ' ' + v : ''));
+      b.onclick = function(){ play(i); };
+      boardEl.appendChild(b);
+    });
+    document.getElementById('sx').textContent = wins[0];
+    document.getElementById('sd').textContent = wins[1];
+    document.getElementById('so').textContent = wins[2];
+  }
+  function minimax(b, turn, depth){
+    var w = winner(b);
+    if(w){ if(w.p === 'O') return { score: 10 - depth }; if(w.p === 'X') return { score: depth - 10 }; return { score: 0 }; }
+    var best = { score: turn === 'O' ? -Infinity : Infinity, move: -1 };
+    for(var i=0;i<9;i++){
+      if(b[i]) continue;
+      b[i] = turn;
+      var s = minimax(b, turn === 'O' ? 'X' : 'O', depth + 1).score;
+      b[i] = '';
+      if(turn === 'O' ? s > best.score : s < best.score) best = { score:s, move:i };
+    }
+    return best;
+  }
+  function cpuMove(){
+    var empties = []; board.forEach(function(v,i){ if(!v) empties.push(i); });
+    if(!empties.length) return;
+    var idx;
+    if(hard){ idx = minimax(board.slice(), 'O', 0).move; }
+    else { idx = empties[Math.floor(Math.random() * empties.length)]; }
+    if(idx == null) return;
+    board[idx] = 'O';
+    setTimeout(function(){ settle(); }, 450);
+  }
+  function settle(){
+    var w = winner(board);
+    if(w){
+      over = true;
+      if(w.p === 'X'){ wins[0]++; statusEl.textContent = 'You win! 🎉'; }
+      else if(w.p === 'O'){ wins[2]++; statusEl.textContent = hard ? 'CPU wins. Try Easy?' : 'CPU wins this one.'; }
+      else { wins[1]++; statusEl.textContent = 'Draw — well played.'; }
+      render(w.line); save();
+      return;
+    }
+    if(board.filter(Boolean).length % 2 === 1){ statusEl.textContent = 'CPU is thinking…'; render(); cpuMove(); }
+    else { statusEl.textContent = 'Your turn — you are X'; render(); }
+  }
+  function play(i){ if(over || board[i]) return; board[i] = 'X'; settle(); }
+  function save(){ nyx.storage.set('game', { wins:wins, hard:hard }).catch(function(){}); }
+  function newGame(){ board = Array(9).fill(''); over = false; statusEl.textContent = 'Your turn — you are X'; render(); }
+  levelBtn.onclick = function(){ hard = !hard; levelBtn.textContent = 'CPU: ' + (hard ? 'Hard' : 'Easy'); save(); newGame(); };
+  document.getElementById('reset').onclick = newGame;
+  nyx.request('system.info').then(function(info){ document.documentElement.dataset.theme = info.theme || 'light'; }).catch(function(){});
+  nyx.on('theme', function(t){ document.documentElement.dataset.theme = t; });
+  nyx.storage.get('game').then(function(saved){
+    if(saved){ if(Array.isArray(saved.wins)) wins = saved.wins; hard = saved.hard !== false; }
+    levelBtn.textContent = 'CPU: ' + (hard ? 'Hard' : 'Easy'); newGame();
+  }).catch(newGame);
+  nyx.ready({ title: 'Tic-Tac-Toe' });
+})();
+</script>
+</body>
+</html>

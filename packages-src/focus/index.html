@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Focus Timer</title>
+<style>
+  :root { --bg:#f2f2f7; --card:#fff; --fg:#1c1c1e; --muted:#8e8e93; --line:rgba(60,60,67,.1); --accent:#ff9f0a; --track:rgba(60,60,67,.12); }
+  [data-theme="dark"] { --bg:#0f0c08; --card:#1d1812; --fg:#f7f3ee; --muted:#a39a8e; --line:rgba(255,255,255,.08); --track:rgba(255,255,255,.1); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; min-height:100%; background:var(--bg); color:var(--fg); font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  body { padding:18px 16px 28px; display:flex; flex-direction:column; align-items:center; }
+  header { width:100%; display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:8px; }
+  h1 { margin:0; font-size:30px; letter-spacing:-.03em; }
+  .mode { color:var(--accent); font-weight:600; font-size:13px; }
+  .dial { position:relative; width:min(74vw, 270px); aspect-ratio:1; margin:18px 0 8px; }
+  svg { width:100%; height:100%; transform:rotate(-90deg); }
+  .track { stroke:var(--track); }
+  .bar { stroke:var(--accent); stroke-linecap:round; transition:stroke-dashoffset .3s linear; }
+  .time { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .clock { font:700 58px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+  .sub { color:var(--muted); font-size:13px; margin-top:8px; }
+  .presets { display:flex; gap:8px; margin:12px 0 16px; }
+  .preset { border:0; background:var(--card); color:var(--fg); border-radius:20px; padding:8px 14px; font:600 13px inherit; cursor:pointer; box-shadow:0 1px 0 var(--line); }
+  .preset.active { background:var(--accent); color:#fff; }
+  .controls { display:flex; gap:12px; align-items:center; }
+  .main { height:56px; min-width:150px; padding:0 28px; border-radius:28px; border:0; background:var(--accent); color:#fff; font:700 17px inherit; cursor:pointer; box-shadow:0 8px 22px rgba(255,159,10,.35); }
+  .main:active { transform:scale(.96); }
+  .ghost { height:56px; width:56px; border-radius:50%; border:0; background:var(--card); color:var(--fg); font-size:20px; cursor:pointer; box-shadow:0 1px 0 var(--line); }
+  .stats { margin-top:20px; width:100%; background:var(--card); border-radius:18px; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; box-shadow:0 1px 0 var(--line); }
+  .stats span { color:var(--muted); font-size:13px; }
+  .dots { display:flex; gap:6px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--track); }
+  .dot.on { background:var(--accent); }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translate(-50%,20px); background:var(--fg); color:var(--bg); padding:9px 16px; border-radius:20px; font-size:13px; font-weight:600; opacity:0; transition:all .25s; pointer-events:none; }
+  .toast.show { opacity:1; transform:translate(-50%,0); }
+</style>
+</head>
+<body>
+<header><h1>Focus</h1><span class="mode" id="mode">Focus · 25 min</span></header>
+<div class="dial">
+  <svg viewBox="0 0 240 240"><circle class="track" cx="120" cy="120" r="104" fill="none" stroke-width="14"/><circle class="bar" id="bar" cx="120" cy="120" r="104" fill="none" stroke-width="14" stroke-dasharray="653.45" stroke-dashoffset="0"/></svg>
+  <div class="time"><div class="clock" id="clock">25:00</div><div class="sub" id="sub">Ready when you are</div></div>
+</div>
+<div class="presets" id="presets">
+  <button class="preset active" data-min="25" data-kind="focus">Focus 25</button>
+  <button class="preset" data-min="5" data-kind="break">Break 5</button>
+  <button class="preset" data-min="50" data-kind="focus">Deep 50</button>
+</div>
+<div class="controls">
+  <button class="ghost" id="reset" aria-label="Reset">↺</button>
+  <button class="main" id="toggle">Start focus</button>
+</div>
+<div class="stats"><span>Completed today</span><div class="dots" id="dots"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+(function(){
+  var CIRC = 2 * Math.PI * 104;
+  var durations = { focus:25*60, break:5*60, deep:50*60 };
+  var state = { kind:'focus', minutes:25, endsAt:null, remaining:25*60, running:false };
+  var clockEl = document.getElementById('clock'), bar = document.getElementById('bar'), modeEl = document.getElementById('mode'), subEl = document.getElementById('sub');
+  var toggleBtn = document.getElementById('toggle'), dotsEl = document.getElementById('dots'), toastEl = document.getElementById('toast');
+  var completed = {}; // { 'YYYY-MM-DD': n }
+  var ticker = null, toastTimer;
+  function todayKey(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  function total(){ return state.minutes * 60; }
+  function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, 1800); }
+  function fmt(s){ s = Math.max(0, Math.ceil(s)); return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); }
+  function persist(){
+    nyx.storage.set('timer', { kind:state.kind, minutes:state.minutes, endsAt:state.endsAt, running:state.running, remaining:state.remaining }).catch(function(){});
+  }
+  function persistCompleted(){ nyx.storage.set('completed', completed).catch(function(){}); }
+  function renderDots(){
+    dotsEl.innerHTML = ''; var n = completed[todayKey()] || 0;
+    for(var i=0;i<Math.max(4, n);i++){ var d = document.createElement('div'); d.className = 'dot' + (i < n ? ' on' : ''); dotsEl.appendChild(d); }
+    if(n > 8) dotsEl.title = n + ' sessions';
+  }
+  function render(){
+    var rem = state.running && state.endsAt ? (state.endsAt - Date.now()) / 1000 : state.remaining;
+    rem = Math.max(0, rem);
+    clockEl.textContent = fmt(rem);
+    var frac = total() > 0 ? Math.max(0, Math.min(1, rem / total())) : 0;
+    bar.style.strokeDashoffset = String(CIRC * (1 - frac));
+    var label = state.kind === 'break' ? 'Break' : (state.minutes >= 50 ? 'Deep Focus' : 'Focus');
+    modeEl.textContent = label + ' · ' + state.minutes + ' min';
+    subEl.textContent = state.running ? (state.kind === 'break' ? 'Rest your eyes' : 'Stay with it') : (rem <= 0 ? 'Session complete' : 'Ready when you are');
+    toggleBtn.textContent = state.running ? 'Pause' : (rem <= 0 ? 'Start again' : 'Start ' + (state.kind === 'break' ? 'break' : 'focus'));
+    document.querySelectorAll('.preset').forEach(function(b){ b.classList.toggle('active', +b.dataset.min === state.minutes && b.dataset.kind === state.kind); });
+  }
+  function ensureTicker(){
+    clearInterval(ticker);
+    ticker = setInterval(function(){
+      if(!state.running) return;
+      var rem = (state.endsAt - Date.now()) / 1000;
+      if(rem <= 0){ finish(); return; }
+      render();
+    }, 250);
+  }
+  function finish(){
+    state.running = false; state.endsAt = null; state.remaining = 0;
+    var wasBreak = state.kind === 'break';
+    if(!wasBreak){ var k = todayKey(); completed[k] = (completed[k] || 0) + 1; persistCompleted(); renderDots(); }
+    persist(); render();
+    nyx.notify(wasBreak ? 'Break over' : 'Focus session complete', wasBreak ? 'Ready for the next focus block?' : 'Nice work. Take a 5-minute break.', { sound: true, tag: 'focus' }).catch(function(){});
+    try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch(_){}
+    toast(wasBreak ? 'Break finished' : 'Session complete — take a break');
+  }
+  toggleBtn.onclick = function(){
+    if(state.running){ state.remaining = Math.max(0, (state.endsAt - Date.now()) / 1000); state.running = false; state.endsAt = null; persist(); render(); return; }
+    if(state.remaining <= 0) state.remaining = total();
+    state.endsAt = Date.now() + state.remaining * 1000; state.running = true;
+    persist(); render(); ensureTicker();
+  };
+  document.getElementById('reset').onclick = function(){
+    state.running = false; state.endsAt = null; state.remaining = total(); persist(); render(); toast('Timer reset');
+  };
+  document.querySelectorAll('.preset').forEach(function(b){
+    b.onclick = function(){
+      if(state.running){ toast('Pause the timer first'); return; }
+      state.minutes = +b.dataset.min; state.kind = b.dataset.kind; state.remaining = state.minutes * 60; state.endsAt = null; persist(); render();
+    };
+  });
+  nyx.request('system.info').then(function(info){ document.documentElement.dataset.theme = info.theme || 'light'; }).catch(function(){});
+  nyx.on('theme', function(t){ document.documentElement.dataset.theme = t; });
+  Promise.all([nyx.storage.get('timer').catch(function(){ return null; }), nyx.storage.get('completed').catch(function(){ return {}; })]).then(function(res){
+    var saved = res[0], done = res[1];
+    if(done && typeof done === 'object') completed = done;
+    if(saved && typeof saved === 'object'){
+      state.kind = saved.kind || 'focus'; state.minutes = saved.minutes || 25;
+      if(saved.running && saved.endsAt){ state.endsAt = saved.endsAt; state.running = true; state.remaining = Math.max(0, (saved.endsAt - Date.now()) / 1000); if(state.remaining <= 0) finish(); }
+      else { state.remaining = typeof saved.remaining === 'number' ? saved.remaining : state.minutes * 60; }
+    }
+    renderDots(); render(); ensureTicker();
+  });
+  nyx.ready({ title: 'Focus Timer' });
+})();
+</script>
+</body>
+</html>

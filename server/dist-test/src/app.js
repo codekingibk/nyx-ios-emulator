@@ -1,0 +1,114 @@
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { verifyProxyToken } from './auth.js';
+import { createLimiters } from './deps.js';
+import { HttpError, asyncRoute, clientIp, log } from './http.js';
+import { handleProxy } from './proxy.js';
+import { RateLimiter, rateLimit } from './ratelimit.js';
+import { appsRouter } from './routes/apps.js';
+import { authRouter } from './routes/auth.js';
+import { devicesRouter } from './routes/devices.js';
+import { servicesRouter } from './routes/services.js';
+export function createApp(deps) {
+    const { db, cfg, jobs } = deps;
+    const limiters = deps.limiters || createLimiters();
+    const app = express();
+    app.disable('x-powered-by');
+    app.set('trust proxy', 1);
+    app.use((req, res, next) => {
+        const origin = req.headers.origin;
+        if (origin && cfg.corsOrigins.includes(origin)) {
+            res.setHeader('Access-Control-Allow-Origin', origin);
+            res.setHeader('Vary', 'Origin');
+            res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+            res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+            res.setHeader('Access-Control-Max-Age', '600');
+        }
+        if (req.method === 'OPTIONS') {
+            res.status(204).end();
+            return;
+        }
+        next();
+    });
+    app.use((req, res, next) => {
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)');
+        if (!req.path.startsWith('/api/proxy')) {
+            res.setHeader('X-Frame-Options', 'DENY');
+            res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+        }
+        next();
+    });
+    app.use(express.json({ limit: '4mb' }));
+    // Lightweight request log for API traffic (no bodies, no tokens).
+    app.use((req, res, next) => {
+        if (!req.path.startsWith('/api/') || req.path === '/api/health')
+            return next();
+        const started = Date.now();
+        res.on('finish', () => {
+            if (res.statusCode >= 400) {
+                log('warn', 'request', { method: req.method, path: req.path, status: res.statusCode, ms: Date.now() - started });
+            }
+        });
+        next();
+    });
+    app.get('/api/health', (_req, res) => {
+        res.json({
+            ok: true,
+            service: 'nyxos-api',
+            version: '1.0.0',
+            db: db.kind,
+            time: new Date().toISOString(),
+            uptimeSeconds: Math.round(process.uptime()),
+        });
+    });
+    // Proxy is authenticated by short-lived HMAC query token and has its own limiter.
+    app.get('/api/proxy', rateLimit(limiters.proxy, clientIp), asyncRoute(async (req, res) => {
+        await handleProxy(req, res, cfg, (t) => verifyProxyToken(cfg.sessionSecret, t));
+    }));
+    const apiLimit = rateLimit(limiters.api, clientIp);
+    app.use('/api/auth', apiLimit, authRouter({ db, cfg, jobs, limiters }));
+    // devices/apps/services routers apply requireAuth() themselves (fs is nested inside devices).
+    app.use('/api/devices', apiLimit, devicesRouter({ db, cfg, jobs, limiters }));
+    app.use('/api/apps', apiLimit, appsRouter({ db, cfg, jobs, limiters }));
+    app.use('/api', apiLimit, servicesRouter({ db, cfg, jobs, limiters }));
+    app.use('/api', (_req, res) => {
+        res.status(404).json({ error: { code: 'not_found', message: 'Unknown API endpoint' } });
+    });
+    // Optional single-origin serving of a built frontend (used for local smoke tests).
+    if (cfg.serveClient && fs.existsSync(cfg.serveClient)) {
+        const root = path.resolve(cfg.serveClient);
+        app.use(express.static(root, { index: false, maxAge: '1h' }));
+        app.get('*', (req, res, next) => {
+            if (req.path.startsWith('/api'))
+                return next();
+            res.sendFile(path.join(root, 'index.html'));
+        });
+    }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    app.use((err, req, res, _next) => {
+        if (res.headersSent)
+            return;
+        if (err instanceof HttpError) {
+            res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
+            return;
+        }
+        const anyErr = err;
+        if (anyErr?.type === 'entity.too.large' || anyErr?.status === 413) {
+            res.status(413).json({ error: { code: 'payload_too_large', message: 'Request body is too large' } });
+            return;
+        }
+        if (anyErr?.type === 'entity.parse.failed' || (err instanceof SyntaxError && anyErr?.status === 400)) {
+            res.status(400).json({ error: { code: 'invalid_json', message: 'Request body is not valid JSON' } });
+            return;
+        }
+        log('error', 'unhandled error', { path: req.path, error: anyErr?.message || String(err) });
+        res.status(500).json({ error: { code: 'internal_error', message: 'Something went wrong on the server' } });
+    });
+    return app;
+}
+export function createAuthLimiter() {
+    return new RateLimiter(15 * 60_000, 8, 15 * 60_000);
+}

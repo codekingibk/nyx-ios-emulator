@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Unit Converter</title>
+<style>
+  :root { --bg:#f2f2f7; --card:#fff; --fg:#1c1c1e; --muted:#8e8e93; --line:rgba(60,60,67,.12); --accent:#0a84ff; --seg:#e9e9ee; }
+  [data-theme="dark"] { --bg:#0b0e14; --card:#1c1f26; --fg:#f5f5f7; --muted:#8e93a0; --line:rgba(255,255,255,.08); --seg:#15181e; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; min-height:100%; background:var(--bg); color:var(--fg); font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  body { padding:18px 16px 30px; }
+  h1 { margin:0 0 14px; font-size:30px; letter-spacing:-.03em; }
+  .tabs { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:14px; scrollbar-width:none; }
+  .tabs::-webkit-scrollbar { display:none; }
+  .tab { flex:none; border:0; background:var(--seg); color:var(--fg); padding:8px 14px; border-radius:20px; font:600 13px inherit; cursor:pointer; }
+  .tab.active { background:var(--accent); color:#fff; }
+  .card { background:var(--card); border-radius:22px; padding:16px; box-shadow:0 1px 0 var(--line); }
+  label { display:block; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+  input[type=text] { width:100%; border:0; background:transparent; color:var(--fg); font:600 34px/1.1 inherit; letter-spacing:-.02em; outline:none; padding:0; }
+  select { width:100%; height:40px; border-radius:12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); padding:0 10px; font:500 14px inherit; margin-top:8px; appearance:none; }
+  .divider { display:flex; align-items:center; justify-content:center; margin:-2px 0; position:relative; height:36px; }
+  .divider:before { content:""; position:absolute; left:0; right:0; top:50%; height:1px; background:var(--line); }
+  .swap { position:relative; width:40px; height:40px; border-radius:50%; border:0; background:var(--accent); color:#fff; font-size:18px; cursor:pointer; box-shadow:0 4px 12px rgba(10,132,255,.35); }
+  .swap:active { transform:scale(.92); }
+  .result { font:600 34px/1.15 inherit; letter-spacing:-.02em; color:var(--accent); word-break:break-all; min-height:40px; }
+  .formula { color:var(--muted); font-size:12px; margin-top:6px; }
+  .quick { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:14px; }
+  .quick button { border:0; background:var(--seg); color:var(--fg); border-radius:12px; padding:10px 4px; font:600 13px inherit; cursor:pointer; }
+  .quick button:active { transform:scale(.96); }
+</style>
+</head>
+<body>
+<h1>Convert</h1>
+<div class="tabs" id="tabs"></div>
+<div class="card">
+  <label>From</label>
+  <input id="value" type="text" inputmode="decimal" value="1" autocomplete="off" spellcheck="false" aria-label="Value">
+  <select id="from"></select>
+</div>
+<div class="divider"><button class="swap" id="swap" aria-label="Swap units">⇅</button></div>
+<div class="card">
+  <label>To</label>
+  <div class="result" id="result">—</div>
+  <select id="to"></select>
+  <div class="formula" id="formula"></div>
+</div>
+<div class="quick" id="quick"></div>
+<script>
+(function(){
+  var F = 1;
+  var CATS = {
+    Length: { base:'Meter', units: { Meter:F, Kilometer:1000, Centimeter:0.01, Millimeter:0.001, Mile:1609.344, Yard:0.9144, Foot:0.3048, 'Nautical mile':1852, 'Light year':9.4607e15 } },
+    Mass: { base:'Kilogram', units: { Kilogram:F, Gram:0.001, Milligram:1e-6, Pound:0.45359237, Ounce:0.028349523125, Stone:6.35029318, 'Metric ton':1000 } },
+    Temperature: { special:true, units: ['Celsius','Fahrenheit','Kelvin'] },
+    Data: { base:'Gigabyte', units: { Bit:1.25e-10, Byte:1e-9, Kilobyte:1e-6, Megabyte:0.001, Gigabyte:F, Terabyte:1000, Petabyte:1e6 } },
+    Speed: { base:'km/h', units: { 'Meter/second':3.6, 'km/h':F, 'Mile/hour':1.609344, Knot:1.852, Mach:1234.8 } }
+  };
+  var state = { cat:'Length', from:'Kilometer', to:'Mile', value:'1' };
+  var tabsEl = document.getElementById('tabs'), fromEl = document.getElementById('from'), toEl = document.getElementById('to');
+  var valueEl = document.getElementById('value'), resultEl = document.getElementById('result'), formulaEl = document.getElementById('formula'), quickEl = document.getElementById('quick');
+  function fmt(n){
+    if(!isFinite(n)) return '—';
+    var abs = Math.abs(n);
+    if(abs !== 0 && (abs >= 1e12 || abs < 1e-6)) return n.toExponential(6).replace(/\.?0+e/, 'e');
+    return (+n.toPrecision(10)).toLocaleString('en-US', { maximumFractionDigits: 8 });
+  }
+  function convert(v, cat, from, to){
+    var c = CATS[cat];
+    if(c.special){
+      var k = from === 'Celsius' ? v + 273.15 : from === 'Fahrenheit' ? (v - 32) * 5/9 + 273.15 : v;
+      return to === 'Celsius' ? k - 273.15 : to === 'Fahrenheit' ? (k - 273.15) * 9/5 + 32 : k;
+    }
+    return v * c.units[from] / c.units[to];
+  }
+  function fillSelect(sel, cat, chosen){
+    sel.innerHTML = '';
+    var units = CATS[cat].special ? CATS[cat].units : Object.keys(CATS[cat].units);
+    units.forEach(function(u){ var o = document.createElement('option'); o.value = u; o.textContent = u; if(u === chosen) o.selected = true; sel.appendChild(o); });
+  }
+  function compute(){
+    var raw = valueEl.value.trim().replace(/,/g, '');
+    if(raw === '' || raw === '-' || raw === '.'){ resultEl.textContent = '—'; formulaEl.textContent = ''; return; }
+    var v = Number(raw); if(!isFinite(v)){ resultEl.textContent = '—'; formulaEl.textContent = 'Enter a number'; return; }
+    var out = convert(v, state.cat, state.from, state.to);
+    resultEl.textContent = fmt(out) + ' ' + state.to;
+    formulaEl.textContent = fmt(v) + ' ' + state.from + '  =  ' + fmt(out) + ' ' + state.to;
+    save();
+  }
+  function save(){ nyx.storage.set('state', { cat:state.cat, from:state.from, to:state.to, value:state.value }).catch(function(){}); }
+  function renderTabs(){
+    tabsEl.innerHTML = '';
+    Object.keys(CATS).forEach(function(c){
+      var b = document.createElement('button'); b.className = 'tab' + (c === state.cat ? ' active' : ''); b.textContent = c;
+      b.onclick = function(){
+        state.cat = c; var units = CATS[c].special ? CATS[c].units : Object.keys(CATS[c].units);
+        state.from = units[0]; state.to = units[Math.min(2, units.length-1)];
+        renderTabs(); fillSelect(fromEl, c, state.from); fillSelect(toEl, c, state.to); renderQuick(); compute();
+      };
+      tabsEl.appendChild(b);
+    });
+  }
+  function renderQuick(){
+    var c = CATS[state.cat]; if(c.special){ quickEl.innerHTML = ''; return; }
+    var presets = { Length:[['1 km → mi','Kilometer','Mile'],['1 mi → km','Mile','Kilometer'],['1 ft → cm','Foot','Centimeter']],
+      Mass:[['1 kg → lb','Kilogram','Pound'],['1 oz → g','Ounce','Gram'],['1 st → kg','Stone','Kilogram']],
+      Data:[['1 GB → MB','Gigabyte','Megabyte'],['1 TB → GB','Terabyte','Gigabyte'],['1 MB → KB','Megabyte','Kilobyte']],
+      Speed:[['km/h → mph','km/h','Mile/hour'],['kn → km/h','Knot','km/h'],['m/s → km/h','Meter/second','km/h']] }[state.cat] || [];
+    quickEl.innerHTML = '';
+    presets.forEach(function(p){
+      var b = document.createElement('button'); b.textContent = p[0];
+      b.onclick = function(){ state.from = p[1]; state.to = p[2]; valueEl.value = '1'; state.value = '1'; fillSelect(fromEl, state.cat, state.from); fillSelect(toEl, state.cat, state.to); compute(); };
+      quickEl.appendChild(b);
+    });
+  }
+  valueEl.addEventListener('input', function(){ state.value = valueEl.value; compute(); });
+  fromEl.addEventListener('change', function(){ state.from = fromEl.value; compute(); });
+  toEl.addEventListener('change', function(){ state.to = toEl.value; compute(); });
+  document.getElementById('swap').onclick = function(){ var t = state.from; state.from = state.to; state.to = t; fromEl.value = state.from; toEl.value = state.to; compute(); };
+  nyx.request('system.info').then(function(info){ document.documentElement.dataset.theme = info.theme || 'light'; }).catch(function(){});
+  nyx.on('theme', function(t){ document.documentElement.dataset.theme = t; });
+  nyx.storage.get('state').then(function(saved){
+    if(saved && CATS[saved.cat]){ state = Object.assign(state, saved); }
+    valueEl.value = state.value;
+    renderTabs(); fillSelect(fromEl, state.cat, state.from); fillSelect(toEl, state.cat, state.to); renderQuick(); compute();
+  }).catch(function(){ renderTabs(); fillSelect(fromEl, state.cat, state.from); fillSelect(toEl, state.cat, state.to); renderQuick(); compute(); });
+  nyx.ready({ title: 'Unit Converter' });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "id": "com.nyx.sketchpad",
+  "name": "Sketchpad",
+  "version": "1.2.0",
+  "build": "12",
+  "developer": "Nyx Labs",
+  "category": "Graphics & Design",
+  "tagline": "Draw, doodle and sketch with your finger",
+  "description": "A fast, pressure-free canvas for quick drawings. Pick a colour, change brush size, erase with the background colour, and your sketch is saved to the app's private container automatically. Runs sandboxed inside NyxOS as a .nyxapp package with its own storage.",
+  "accent": "#ff375f",
+  "permissions": [],
+  "icon": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#ff6482'/><stop offset='1' stop-color='#ff2d55'/></linearGradient></defs><rect width='100' height='100' rx='24' fill='url(#g)'/><path d='M26 70c8-30 20-44 30-40 9 3-2 22 6 26 7 4 14-8 22-10' fill='none' stroke='#fff' stroke-width='7' stroke-linecap='round'/><circle cx='27' cy='72' r='6' fill='#fff'/></svg>",
+  "screenshots": [
+    "<div style='background:linear-gradient(160deg,#1c1c2e,#3a1d3f);display:flex;align-items:center;justify-content:center;height:100%'><div style='width:70%;height:60%;border-radius:18px;background:#151522;border:2px dashed #ff375f;display:flex;align-items:center;justify-content:center;color:#fff;font:600 14px system-ui'>Sketchpad canvas</div></div>"
+  ]
+}
