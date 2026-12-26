@@ -60,11 +60,28 @@ const BRIDGE_JS = `(function(){
   post({ event: 'nyx.bridge' });
 })();`;
 
-export function injectBridge(html: string): string {
-  const tag = `<script data-nyx-bridge>${BRIDGE_JS}</script>`;
+/**
+ * Inject the `window.nyx` bridge plus a platform stylesheet that reserves the status-bar strip.
+ * Package documents are rendered edge to edge inside the virtual screen, so without the inset
+ * their own headers collide with the clock and Dynamic Island. Packages read their colours from
+ * `--bg`, which `html` already paints, so padding `html` keeps the strip seamless.
+ */
+export function injectBridge(html: string, statusInset = 54): string {
+  const inset = Math.max(0, Math.round(statusInset));
+  const platformCss =
+    `<style data-nyx-platform>` +
+    `html{padding-top:${inset}px !important;height:100% !important;box-sizing:border-box !important;}` +
+    `</style>`;
+  const tag = `${platformCss}<script data-nyx-bridge>${BRIDGE_JS}</script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${tag}`);
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html([^>]*)>/i, `<html$1><head>${tag}</head>`);
   return `<!doctype html><html><head><meta charset="utf-8">${tag}</head><body>${html}</body></html>`;
+}
+
+/** Height of the status bar area a package app must stay clear of (matches Screen's `--status-h`). */
+export function statusBarInset(modelId: string): number {
+  const cutout = getModel(modelId).cutout;
+  return cutout === 'island' ? 54 : cutout === 'notch' ? 48 : 24;
 }
 
 function sanitizeRelative(base: string, rel: string): string | null {
@@ -88,8 +105,9 @@ export default function PackageRuntime({ appId, html, manifest }: Props) {
   const pendingRef = useRef<Array<Record<string, unknown>>>([]);
   const [title, setTitle] = useState(manifest.name);
   const appearance = useOS((s) => s.settings.appearance);
+  const modelId = useOS((s) => s.model);
   const theme = resolveAppearance(appearance);
-  const doc = useMemo(() => injectBridge(html), [html]);
+  const doc = useMemo(() => injectBridge(html, statusBarInset(modelId)), [html, modelId]);
   const storagePath = `${appContainer(appId)}/Library/storage.json`;
   const docsBase = `${appContainer(appId)}/Documents`;
 
